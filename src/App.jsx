@@ -23,12 +23,28 @@ import PrivacyPolicy from './components/PrivacyPolicy';
 import AboutUs from './components/AboutUs';
 import Footer from './components/Footer';
 import AuthModals from './components/AuthModals';
+import PaymentCallback from './components/PaymentCallback';
+import { getCurrentUser, logoutUserJson } from './utils/authStorage';
+import {
+  createPayuPaymentLink,
+  fetchPayuPaymentStatus,
+  getPurchasedPlans,
+  savePurchasedPlan,
+} from './utils/paymentApi';
 
 // Home Page
-function Home() {
+function Home({ onStartPayment, launchingPlanTitle }) {
   return (
     <>
-      <Hero />
+      <Hero
+        onGetStarted={() =>
+          onStartPayment({
+            title: 'E-Commerce (Monthly Plan)',
+            amount: 2600,
+          })
+        }
+        isLaunching={Boolean(launchingPlanTitle)}
+      />
       <OurStory />
       <Services />
       <Empowering />
@@ -75,6 +91,21 @@ function NotFound() {
 function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
+  const [purchasedPlans, setPurchasedPlans] = useState(() =>
+    getPurchasedPlans(getCurrentUser()?.email)
+  );
+  const [launchingPlanTitle, setLaunchingPlanTitle] = useState(null);
+  const [paymentError, setPaymentError] = useState('');
+  const [pendingPayment, setPendingPayment] = useState(() => {
+    try {
+      const raw = localStorage.getItem('apphany_pending_payment');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [modalState, setModalState] = useState({
     isOpen: false,
     mode: 'login' // 'login' | 'register'
@@ -146,19 +177,143 @@ function AppContent() {
     }));
   };
 
+  const handleAuthSuccess = (user) => {
+    setCurrentUser(user);
+    setPurchasedPlans(getPurchasedPlans(user?.email));
+  };
+
+  const handleLogout = () => {
+    logoutUserJson();
+    setCurrentUser(null);
+    setPurchasedPlans(getPurchasedPlans(null));
+  };
+
+  const clearPendingPayment = () => {
+    setPendingPayment(null);
+    try {
+      localStorage.removeItem('apphany_pending_payment');
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const checkAndNavigatePayment = async (invoiceNumber, forceNavigate = false) => {
+    if (!invoiceNumber) return;
+    setCheckingStatus(true);
+    try {
+      const statusRes = await fetchPayuPaymentStatus(invoiceNumber);
+      const st = statusRes?.status || 'pending';
+      if (st === 'success') {
+        const updated = savePurchasedPlan(
+          {
+            planTitle: pendingPayment?.planTitle || statusRes?.data?.planTitle || statusRes?.data?.description || '',
+            amount: pendingPayment?.amount || statusRes?.data?.totalAmount || '',
+            invoiceNumber,
+            payuId: statusRes?.data?.mihpayid || '',
+          },
+          currentUser?.email
+        );
+        setPurchasedPlans(updated);
+      }
+      if (st === 'success' || st === 'failure' || forceNavigate) {
+        clearPendingPayment();
+        navigate(
+          `/payment-callback?invoiceNumber=${encodeURIComponent(invoiceNumber)}&status=${encodeURIComponent(st)}`
+        );
+      }
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingPayment?.invoiceNumber) return;
+
+    const invoice = pendingPayment.invoiceNumber;
+    const interval = setInterval(() => {
+      checkAndNavigatePayment(invoice, false);
+    }, 2500);
+
+    const onFocus = () => {
+      checkAndNavigatePayment(invoice, false);
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [pendingPayment?.invoiceNumber]);
+
+  const handleOpenPayment = async (plan) => {
+    const selectedPlan = plan || {
+      title: 'E-Commerce (Monthly Plan)',
+      amount: 2600,
+    };
+
+    setPaymentError('');
+    setLaunchingPlanTitle(selectedPlan.title);
+
+    try {
+      const cleanPhone = String(currentUser?.phone || '').replace(/\D/g, '').slice(-10);
+      const res = await createPayuPaymentLink({
+        amount: selectedPlan.amount,
+        planTitle: selectedPlan.title,
+        description: `Payment for ${selectedPlan.title}`,
+        customer: {
+          name: currentUser?.fullName || 'Apphany Customer',
+          email: currentUser?.email || 'customer@apphany.in',
+          phone: cleanPhone.length === 10 ? cleanPhone : '9876543210',
+        },
+      });
+
+      const pendingInfo = {
+        invoiceNumber: res.invoiceNumber,
+        planTitle: selectedPlan.title,
+        amount: selectedPlan.amount,
+        paymentUrl: res.paymentUrl,
+      };
+      setPendingPayment(pendingInfo);
+      try {
+        localStorage.setItem('apphany_pending_payment', JSON.stringify(pendingInfo));
+      } catch {
+        // Ignore storage errors
+      }
+
+      setLaunchingPlanTitle(null);
+      const payuWindow = window.open(res.paymentUrl, '_blank');
+      if (!payuWindow) {
+        window.location.assign(res.paymentUrl);
+      }
+    } catch (err) {
+      setPaymentError(err?.message || 'Unable to launch PayU payment gateway.');
+      setLaunchingPlanTitle(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#0B1120] text-slate-50 flex flex-col font-sans selection:bg-sky-400 selection:text-slate-950 overflow-x-clip w-full max-w-full relative">
       {/* Navbar */}
       <Navbar
+        currentUser={currentUser}
         onOpenLogin={handleOpenLogin}
         onOpenRegister={handleOpenRegister}
+        onLogout={handleLogout}
       />
 
       {/* Page Routes */}
       <main className="flex-grow w-full min-w-0 flex flex-col">
         <Routes>
           {/* Home Page */}
-          <Route path="/" element={<Home />} />
+          <Route
+            path="/"
+            element={
+              <Home
+                onStartPayment={handleOpenPayment}
+                launchingPlanTitle={launchingPlanTitle}
+              />
+            }
+          />
 
           {/* Software Page */}
           <Route path="/software" element={<Software />} />
@@ -176,7 +331,27 @@ function AppContent() {
           <Route path="/crm-hrm" element={<CrmHrm />} />
 
           {/* Product Page */}
-          <Route path="/product" element={<Product />} />
+          <Route
+            path="/product"
+            element={
+              <Product
+                onStartPayment={handleOpenPayment}
+                launchingPlanTitle={launchingPlanTitle}
+                purchasedPlans={purchasedPlans}
+              />
+            }
+          />
+
+          {/* PayU Callback Page */}
+          <Route
+            path="/payment-callback"
+            element={
+              <PaymentCallback
+                currentUser={currentUser}
+                onPlanPurchased={setPurchasedPlans}
+              />
+            }
+          />
 
           {/* Connect Page - Navbar Contact */}
           <Route path="/contact" element={<Connect />} />
@@ -210,7 +385,73 @@ function AppContent() {
         mode={activeModalMode}
         onClose={handleCloseModal}
         onSwitchMode={handleSwitchMode}
+        onAuthSuccess={handleAuthSuccess}
       />
+
+      {pendingPayment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Waiting for PayU Payment"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md"
+        >
+          <div className="w-full max-w-md bg-[#0F172A] border border-slate-800 rounded-2xl p-6 sm:p-8 text-center shadow-[0_25px_75px_rgba(2,6,23,0.9)] space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-full border-4 border-sky-400/30 border-t-sky-400 animate-spin" />
+            <h3 className="text-xl font-extrabold text-slate-50">
+              Complete Payment in PayU Tab
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-400">
+              Plan: <span className="text-slate-200 font-semibold">{pendingPayment.planTitle}</span>
+              <br />
+              Amount: <span className="text-sky-400 font-bold">₹{Number(pendingPayment.amount).toLocaleString('en-IN')}</span>
+              {' • '}
+              Invoice: <span className="font-mono text-slate-300">{pendingPayment.invoiceNumber}</span>
+            </p>
+            <p className="text-xs text-slate-400">
+              Jaise hi payment complete ya fail hogi, ye page automatically callback result par redirect ho jayega.
+            </p>
+
+            <div className="flex flex-col gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={checkingStatus}
+                onClick={() => checkAndNavigatePayment(pendingPayment.invoiceNumber, true)}
+                className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-sky-400 to-blue-600 text-slate-950 font-bold text-sm hover:brightness-110 transition cursor-pointer disabled:opacity-70"
+              >
+                {checkingStatus ? 'Checking PayU Status...' : 'Check Payment Status Now'}
+              </button>
+              <a
+                href={pendingPayment.paymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[42px] rounded-xl border border-slate-700 bg-slate-800/80 text-slate-100 font-semibold text-xs flex items-center justify-center hover:border-sky-400/50 transition"
+              >
+                Open PayU Gateway Again
+              </a>
+              <button
+                type="button"
+                onClick={clearPendingPayment}
+                className="text-xs text-slate-400 hover:text-rose-300 py-1 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {paymentError && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm rounded-xl bg-rose-950/95 border border-rose-500/40 text-rose-100 px-4 py-3 text-xs shadow-2xl flex items-center justify-between gap-3">
+          <span>{paymentError}</span>
+          <button
+            type="button"
+            onClick={() => setPaymentError('')}
+            className="text-rose-300 hover:text-white font-bold cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 }

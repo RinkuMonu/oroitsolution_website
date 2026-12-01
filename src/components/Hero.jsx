@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, ArrowRight, Activity } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowRight, Activity, Loader2 } from 'lucide-react';
 
-export default function Hero() {
+export default function Hero({ onGetStarted, isLaunching = false }) {
   const [currentSlide, setCurrentSlide] = useState(0);
 
   const slides = [
@@ -106,13 +106,24 @@ export default function Hero() {
 
             {/* Primary & Secondary CTAs */}
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-8 sm:mb-10">
-              <a
-                href="#contact"
-                className="bg-gradient-to-r from-sky-400 to-blue-600 hover:brightness-110 text-slate-950 font-bold tracking-wide px-6 sm:px-8 py-3 sm:py-3.5 rounded-lg transition-all duration-200 shadow-[0_0_24px_rgba(14,165,233,0.32)] hover:-translate-y-0.5 text-sm inline-flex items-center justify-center gap-2 shrink-0"
+              <button
+                type="button"
+                disabled={isLaunching}
+                onClick={onGetStarted}
+                className="bg-gradient-to-r from-sky-400 to-blue-600 hover:brightness-110 text-slate-950 font-bold tracking-wide px-6 sm:px-8 py-3 sm:py-3.5 rounded-lg transition-all duration-200 shadow-[0_0_24px_rgba(14,165,233,0.32)] hover:-translate-y-0.5 text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-70"
               >
-                <span>Get Started</span>
-                <ArrowRight className="w-4 h-4" />
-              </a>
+                {isLaunching ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Launching PayU...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Get Started</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
 
               <a
                 href="#services"

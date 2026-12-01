@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { LogIn, User, Menu, X } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { LogIn, LogOut, User, Menu, X, ChevronDown, Mail, ShieldCheck } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { acquireScrollLock } from '../utils/scrollLock';
 
-export default function Navbar({ onOpenLogin, onOpenRegister }) {
+export default function Navbar({ currentUser, onOpenLogin, onOpenRegister, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileDropdownRef = useRef(null);
   const location = useLocation();
   const routeKey = `${location.pathname}${location.hash}`;
   const [prevRouteKey, setPrevRouteKey] = useState(routeKey);
@@ -13,6 +15,9 @@ export default function Navbar({ onOpenLogin, onOpenRegister }) {
     setPrevRouteKey(routeKey);
     if (mobileMenuOpen) {
       setMobileMenuOpen(false);
+    }
+    if (profileMenuOpen) {
+      setProfileMenuOpen(false);
     }
   }
 
@@ -40,13 +45,36 @@ export default function Navbar({ onOpenLogin, onOpenRegister }) {
   }, [mobileMenuOpen]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen && !profileMenuOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setProfileMenuOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, profileMenuOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handleClickOutside = (e) => {
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(e.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [profileMenuOpen]);
+
+  const userInitials = currentUser?.fullName
+    ? currentUser.fullName
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0].toUpperCase())
+        .join('')
+    : 'U';
 
   const handleNavClick = (link) => {
     setMobileMenuOpen(false);
@@ -112,37 +140,132 @@ export default function Navbar({ onOpenLogin, onOpenRegister }) {
             {navLinks.map((link) => renderNavLink(link))}
           </nav>
 
-          {/* Right Desktop Auth Actions */}
+          {/* Right Desktop Auth / Profile Actions */}
           <div className="hidden lg:flex items-center space-x-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="flex items-center text-xs xl:text-sm font-semibold text-slate-100 bg-slate-900/80 hover:bg-slate-800 border border-slate-700 hover:border-sky-400/50 px-4 py-2 rounded-lg transition-all duration-200 tracking-wide cursor-pointer"
-            >
-              <LogIn className="w-4 h-4 mr-1.5 text-sky-400 stroke-[2.25]" />
-              <span>Log In</span>
-            </button>
+            {currentUser ? (
+              <div className="relative" ref={profileDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((prev) => !prev)}
+                  className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 hover:border-sky-400/60 transition-all duration-200 cursor-pointer shadow-sm"
+                  aria-label="Open profile menu"
+                  aria-expanded={profileMenuOpen}
+                >
+                  <span className="relative flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-slate-950 font-bold text-xs shadow-inner">
+                    {userInitials}
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1120]" />
+                  </span>
+                  <span className="text-xs xl:text-sm font-semibold text-slate-100 max-w-[130px] truncate">
+                    {currentUser.fullName || currentUser.email}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                      profileMenuOpen ? 'rotate-180 text-sky-400' : ''
+                    }`}
+                  />
+                </button>
 
-            <button
-              type="button"
-              onClick={onOpenRegister}
-              className="flex items-center text-xs xl:text-sm font-bold text-slate-950 bg-gradient-to-r from-sky-400 to-blue-600 hover:brightness-110 px-4 xl:px-5 py-2 rounded-lg transition-all duration-200 shadow-[0_0_20px_rgba(14,165,233,0.3)] hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-            >
-              <User className="w-4 h-4 mr-1.5 stroke-[2.4]" />
-              <span>Register</span>
-            </button>
+                {profileMenuOpen && (
+                  <div className="absolute right-0 mt-2.5 w-72 rounded-2xl bg-[#0F172A] border border-slate-700/80 shadow-[0_20px_50px_rgba(2,6,23,0.85)] overflow-hidden z-50 animate-fade-in">
+                    <div className="p-4 bg-gradient-to-br from-slate-900 to-[#0B1120] border-b border-slate-800">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-slate-950 font-bold text-sm flex items-center justify-center shrink-0">
+                          {userInitials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-50 truncate">
+                            {currentUser.fullName || 'User'}
+                          </p>
+                          <p className="text-xs text-slate-400 truncate flex items-center gap-1">
+                            <Mail className="w-3 h-3 text-sky-400 shrink-0" />
+                            <span className="truncate">{currentUser.email}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-2.5 py-1">
+                        <span className="flex items-center gap-1 font-medium">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          Logged in (JSON)
+                        </span>
+                        <span className="uppercase font-bold text-sky-300">
+                          {currentUser.accountType || 'personal'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-2 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenLogin();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-sky-300 transition cursor-pointer"
+                      >
+                        <LogIn className="w-4 h-4 text-sky-400" />
+                        <span>Switch Account / Log In</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onLogout?.();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-500/10 hover:text-rose-200 transition cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Log Out</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  className="flex items-center text-xs xl:text-sm font-semibold text-slate-100 bg-slate-900/80 hover:bg-slate-800 border border-slate-700 hover:border-sky-400/50 px-4 py-2 rounded-lg transition-all duration-200 tracking-wide cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4 mr-1.5 text-sky-400 stroke-[2.25]" />
+                  <span>Log In</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenRegister}
+                  className="flex items-center text-xs xl:text-sm font-bold text-slate-950 bg-gradient-to-r from-sky-400 to-blue-600 hover:brightness-110 px-4 xl:px-5 py-2 rounded-lg transition-all duration-200 shadow-[0_0_20px_rgba(14,165,233,0.3)] hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                >
+                  <User className="w-4 h-4 mr-1.5 stroke-[2.4]" />
+                  <span>Register</span>
+                </button>
+              </>
+            )}
           </div>
 
-          {/* Tablet quick action & Hamburger for mobile/tablet */}
+          {/* Tablet/Mobile Profile Icon & Hamburger */}
           <div className="flex lg:hidden items-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="hidden sm:inline-flex items-center text-xs font-semibold text-slate-100 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 px-3.5 py-1.5 rounded-lg transition cursor-pointer"
-            >
-              <LogIn className="w-3.5 h-3.5 mr-1.5 text-sky-400" />
-              <span>Log In</span>
-            </button>
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                className="relative flex items-center justify-center w-9 h-9 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-slate-950 font-bold text-xs border border-sky-300/40 shadow-sm cursor-pointer touch-manipulation"
+                aria-label="Open profile and navigation menu"
+              >
+                {userInitials}
+                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1120]" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                className="inline-flex items-center text-xs font-semibold text-slate-100 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 px-2.5 sm:px-3.5 py-1.5 rounded-lg transition cursor-pointer touch-manipulation"
+                aria-label="Log In"
+              >
+                <User className="w-4 h-4 sm:mr-1.5 text-sky-400" />
+                <span className="hidden sm:inline">Log In</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -174,29 +297,71 @@ export default function Navbar({ onOpenLogin, onOpenRegister }) {
               </nav>
 
               <div className="pt-4 border-t border-slate-800 flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenLogin();
-                  }}
-                  className="w-full min-h-[44px] flex items-center justify-center text-sm font-semibold text-slate-100 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 active:scale-[0.99] transition cursor-pointer touch-manipulation"
-                >
-                  <LogIn className="w-4 h-4 mr-2 text-sky-400" />
-                  Log In
-                </button>
+                {currentUser ? (
+                  <>
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-slate-950 font-bold text-sm flex items-center justify-center shrink-0">
+                        {userInitials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-50 truncate">
+                          {currentUser.fullName || 'User'}
+                        </p>
+                        <p className="text-xs text-slate-400 truncate">{currentUser.email}</p>
+                      </div>
+                    </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenRegister();
-                  }}
-                  className="w-full min-h-[44px] flex items-center justify-center text-sm font-bold text-slate-950 py-3 rounded-xl bg-gradient-to-r from-sky-400 to-blue-600 shadow-[0_0_20px_rgba(14,165,233,0.3)] active:scale-[0.99] transition cursor-pointer touch-manipulation"
-                >
-                  <User className="w-4 h-4 mr-2" />
-                  Register Now
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onOpenLogin();
+                      }}
+                      className="w-full min-h-[44px] flex items-center justify-center text-sm font-semibold text-slate-100 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 active:scale-[0.99] transition cursor-pointer touch-manipulation"
+                    >
+                      <LogIn className="w-4 h-4 mr-2 text-sky-400" />
+                      Switch Account / Log In
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onLogout?.();
+                      }}
+                      className="w-full min-h-[44px] flex items-center justify-center text-sm font-semibold text-rose-300 py-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 active:scale-[0.99] transition cursor-pointer touch-manipulation"
+                    >
+                      <LogOut className="w-4 h-4 mr-2" />
+                      Log Out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onOpenLogin();
+                      }}
+                      className="w-full min-h-[44px] flex items-center justify-center text-sm font-semibold text-slate-100 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 active:scale-[0.99] transition cursor-pointer touch-manipulation"
+                    >
+                      <LogIn className="w-4 h-4 mr-2 text-sky-400" />
+                      Log In
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onOpenRegister();
+                      }}
+                      className="w-full min-h-[44px] flex items-center justify-center text-sm font-bold text-slate-950 py-3 rounded-xl bg-gradient-to-r from-sky-400 to-blue-600 shadow-[0_0_20px_rgba(14,165,233,0.3)] active:scale-[0.99] transition cursor-pointer touch-manipulation"
+                    >
+                      <User className="w-4 h-4 mr-2" />
+                      Register Now
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { acquireScrollLock } from '../utils/scrollLock';
+import { loginUserJson, registerUserJson } from '../utils/authStorage';
 import {
   X,
   User,
@@ -18,7 +19,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 
-export default function AuthModals({ isOpen, mode, onClose, onSwitchMode }) {
+export default function AuthModals({ isOpen, mode, onClose, onSwitchMode, onAuthSuccess }) {
   const [submitted, setSubmitted] = useState(false);
   const [accountType, setAccountType] = useState('personal');
   const [showPassword, setShowPassword] = useState(false);
@@ -180,6 +181,26 @@ export default function AuthModals({ isOpen, mode, onClose, onSwitchMode }) {
       }
     }
 
+    let authResult;
+    if (mode === 'register') {
+      authResult = registerUserJson({
+        ...formData,
+        accountType,
+      });
+    } else {
+      authResult = loginUserJson({
+        email: formData.email,
+        password: formData.password,
+      });
+    }
+
+    if (!authResult.ok) {
+      setErrorMessage(authResult.error);
+      return;
+    }
+
+    onAuthSuccess?.(authResult.user);
+
     setErrorTerms(false);
     setSubmitted(true);
     setFormData(initialFormData);
@@ -188,7 +209,7 @@ export default function AuthModals({ isOpen, mode, onClose, onSwitchMode }) {
     closeTimerRef.current = setTimeout(() => {
       setSubmitted(false);
       onClose();
-    }, 2500);
+    }, 1500);
   };
 
   const featureChecklist = [
