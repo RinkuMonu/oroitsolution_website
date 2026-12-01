@@ -1,5 +1,7 @@
+const API_BASE = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
 export async function createPayuPaymentLink({ amount, description, planTitle, customer }) {
-  const response = await fetch('/api/payu/create-payment-link', {
+  const response = await fetch(`${API_BASE}/api/payu/create-payment-link`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -27,14 +29,14 @@ export async function fetchPayuCallbackData({ ref, txnid, invoiceNumber }) {
   if (txnid) params.set('txnid', txnid);
   if (invoiceNumber) params.set('invoiceNumber', invoiceNumber);
 
-  const response = await fetch(`/api/payu/callback-data?${params.toString()}`);
+  const response = await fetch(`${API_BASE}/api/payu/callback-data?${params.toString()}`);
   const data = await response.json().catch(() => ({}));
   return data;
 }
 
 export async function fetchPayuPaymentStatus(invoiceNumber) {
   const params = new URLSearchParams({ invoiceNumber });
-  const response = await fetch(`/api/payu/status?${params.toString()}`);
+  const response = await fetch(`${API_BASE}/api/payu/status?${params.toString()}`);
   const data = await response.json().catch(() => ({}));
   return data;
 }
